@@ -31,7 +31,7 @@ const JobDownloadLink = React.memo(({job, download, remove}: {job: Job, download
         return (
             <div
                 key={job.id}
-                style={{color: 'var(--away-indicator, orange)'}}
+                style={{color: 'orange'}}
             >
                 {'Scheduled'}
             </div>
@@ -40,7 +40,7 @@ const JobDownloadLink = React.memo(({job, download, remove}: {job: Job, download
         return (
             <div
                 key={job.id}
-                style={{color: 'var(--online-indicator, green)'}}
+                style={{color: 'green'}}
             >
                 {'In progress..'}
             </div>
@@ -48,7 +48,7 @@ const JobDownloadLink = React.memo(({job, download, remove}: {job: Job, download
     case 'error':
         return (
             <a
-                style={{color: 'var(--error-text, red)'}}
+                style={{color: 'red'}}
                 onClick={() => {
                     remove(job.id);
                 }}
