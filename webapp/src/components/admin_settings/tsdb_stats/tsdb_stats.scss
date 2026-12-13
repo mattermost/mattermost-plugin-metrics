@@ -6,19 +6,19 @@
     max-height: 240px;
     padding: 5px;
     border: gray;
-    background-color: white;
+    background-color: var(--center-channel-bg, #fff);
 }
 
 .tsdbstats-table {
     th, td{ border-top: none; }
 
     .table > thead > tr > th {
-        border-bottom: 1px solid rgba(var(--sys-center-channel-color-rgb), 0.16);
+        border-bottom: 1px solid rgba(var(--center-channel-color-rgb, 63, 67, 80), 0.16);
     }
 
     .help-text {
         padding: 10px 16px;
-        background: rgba(var(--sys-center-channel-color-rgb), 0.04);
-        color: var(--sys-center-channel-color);
+        background: rgba(var(--center-channel-color-rgb, 63, 67, 80), 0.04);
+        color: var(--center-channel-color, #3f4350);
     }
 }
