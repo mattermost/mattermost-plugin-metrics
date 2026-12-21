@@ -8,6 +8,28 @@
     "icon_path": "assets/starter-template-icon.svg",
     "version": "0.8.0-rc1",
     "min_server_version": "12.0.0",
+    "protocol_version": 2,
+    "runtime": "native",
+    "permissions": {
+        "api_scopes": [
+            "cluster:read",
+            "config:own",
+            "config:site",
+            "files:write_prefix",
+            "kv:own",
+            "permissions:read"
+        ],
+        "allowed_filestore_prefixes": [
+            "mattermost-plugin-metrics/"
+        ],
+        "database_tier": "none"
+    },
+    "hooks": [
+        "OnConfigurationChange",
+        "OnDeactivate",
+        "ServeHTTP",
+        "GenerateSupportData"
+    ],
     "server": {
         "executables": {
             "linux-amd64": "server/dist/plugin-linux-amd64",
