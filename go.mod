@@ -8,7 +8,7 @@ require (
 	github.com/gorilla/mux v1.8.1
 	github.com/jmoiron/sqlx v1.3.5
 	github.com/mattermost/mattermost/server/public v0.1.5-0.20240628142051-59e413e31b37
-	github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261222010610-378bc314ad7b
+	github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261222164109-9ed6e25257d8
 	github.com/mattermost/mattermost/server/v8 v8.0.0-20240326175929-75cf1f9d931a
 	github.com/mattermost/squirrel v0.4.0
 	github.com/oklog/ulid v1.3.1

@@ -45,7 +45,16 @@ func main() {
 	}
 }
 
-func findManifest() (*model.Manifest, error) {
+// manifestV2 adds the Plugin v2 fields that the pinned model.Manifest does not have yet.
+type manifestV2 struct {
+	model.Manifest
+	ProtocolVersion int             `json:"protocol_version,omitempty"`
+	Runtime         string          `json:"runtime,omitempty"`
+	Permissions     json.RawMessage `json:"permissions,omitempty"`
+	Hooks           []string        `json:"hooks,omitempty"`
+}
+
+func findManifest() (*manifestV2, error) {
 	_, manifestFilePath, err := model.FindManifest(".")
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to find manifest in current working directory")
@@ -58,7 +67,7 @@ func findManifest() (*model.Manifest, error) {
 
 	// Re-decode the manifest, disallowing unknown fields. When we write the manifest back out,
 	// we don't want to accidentally clobber anything we won't preserve.
-	var manifest model.Manifest
+	var manifest manifestV2
 	decoder := json.NewDecoder(manifestFile)
 	decoder.DisallowUnknownFields()
 	if err = decoder.Decode(&manifest); err != nil {
@@ -69,11 +78,11 @@ func findManifest() (*model.Manifest, error) {
 }
 
 // dumpPluginId writes the plugin id from the given manifest to standard out
-func dumpPluginID(manifest *model.Manifest) {
+func dumpPluginID(manifest *manifestV2) {
 	fmt.Printf("%s", manifest.Id)
 }
 
 // dumpPluginVersion writes the plugin version from the given manifest to standard out
-func dumpPluginVersion(manifest *model.Manifest) {
+func dumpPluginVersion(manifest *manifestV2) {
 	fmt.Printf("%s", manifest.Version)
 }

@@ -22,8 +22,7 @@
         ],
         "allowed_filestore_prefixes": [
             "plugins/com.mattermost.mattermost-plugin-metrics/"
-        ],
-        "database_tier": "none"
+        ]
     },
     "hooks": [
         "OnConfigurationChange",
