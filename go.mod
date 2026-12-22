@@ -2,15 +2,13 @@ module github.com/mattermost/mattermost-plugin-metrics
 
 go 1.26.0
 
-replace github.com/mattermost/mattermost/server/platform/services/pluginv2/sdk => ../mattermost/server/platform/services/pluginv2/sdk
-
 require (
 	github.com/alecthomas/units v0.0.0-20231202071711-9a357b53e9c9
 	github.com/go-kit/log v0.2.1
 	github.com/gorilla/mux v1.8.1
 	github.com/jmoiron/sqlx v1.3.5
-	github.com/mattermost/mattermost/server/platform/services/pluginv2/sdk v0.0.0-00010101000000-000000000000
 	github.com/mattermost/mattermost/server/public v0.1.5-0.20240628142051-59e413e31b37
+	github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261222010610-378bc314ad7b
 	github.com/mattermost/mattermost/server/v8 v8.0.0-20240326175929-75cf1f9d931a
 	github.com/mattermost/squirrel v0.4.0
 	github.com/oklog/ulid v1.3.1
@@ -38,7 +36,7 @@ require (
 	github.com/dyatlov/go-opengraph/opengraph v0.0.0-20220524092352-606d7b1e5f8a // indirect
 	github.com/fatih/color v1.16.0 // indirect
 	github.com/francoispqt/gojay v1.2.13 // indirect
-	github.com/fsnotify/fsnotify v1.9.0 // indirect
+	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-asn1-ber/asn1-ber v1.5.5 // indirect
 	github.com/go-logfmt/logfmt v0.6.0 // indirect
 	github.com/go-sql-driver/mysql v1.7.1 // indirect

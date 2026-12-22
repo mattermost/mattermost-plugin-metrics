@@ -17,10 +17,11 @@
             "config:site",
             "files:write_prefix",
             "kv:own",
-            "permissions:read"
+            "permissions:read",
+            "plugins:read"
         ],
         "allowed_filestore_prefixes": [
-            "mattermost-plugin-metrics/"
+            "plugins/com.mattermost.mattermost-plugin-metrics/"
         ],
         "database_tier": "none"
     },

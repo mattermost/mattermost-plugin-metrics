@@ -5,14 +5,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 
 	root "github.com/mattermost/mattermost-plugin-metrics"
 
-	"github.com/mattermost/mattermost/server/platform/services/pluginv2/sdk"
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
+	"github.com/mattermost/mattermost/server/public/pluginv2"
+	"github.com/mattermost/mattermost/server/public/pluginv2/compat"
 )
 
 func isPluginV2Mode() bool {
@@ -23,12 +29,12 @@ func isPluginV2Mode() bool {
 
 // pluginV2Adapter wires the existing metrics Plugin to the native Plugin v2 Go SDK.
 type pluginV2Adapter struct {
-	sdk.BasePlugin
+	pluginv2.BasePlugin
 
 	plugin *Plugin
 
 	mu  sync.Mutex
-	api *gatewayAPI
+	api *compatPluginAPI
 }
 
 func newPluginV2Adapter() *pluginV2Adapter {
@@ -37,7 +43,7 @@ func newPluginV2Adapter() *pluginV2Adapter {
 	}
 }
 
-func (a *pluginV2Adapter) ensureAPI() *gatewayAPI {
+func (a *pluginV2Adapter) ensureAPI() *compatPluginAPI {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.api == nil {
@@ -45,7 +51,20 @@ func (a *pluginV2Adapter) ensureAPI() *gatewayAPI {
 		if pluginID == "" {
 			pluginID = root.Manifest.Id
 		}
-		a.api = newGatewayAPI(a.Gateway(), pluginID, a.Logger())
+		logger := a.Logger()
+		if logger == nil {
+			logger = slog.Default()
+		}
+		localDir := os.Getenv("MM_PLUGIN_LOCAL_FILESTORE_DIR")
+		if localDir == "" {
+			localDir = filepath.Join(os.TempDir(), "mattermost-plugin-metrics-filestore")
+		}
+		a.api = &compatPluginAPI{
+			compat:       compat.New(a.Gateway()),
+			pluginID:     pluginID,
+			logger:       logger,
+			localFileDir: localDir,
+		}
 		a.plugin.SetAPI(a.api)
 	}
 	return a.api
@@ -66,23 +85,206 @@ func (a *pluginV2Adapter) OnDeactivate(_ context.Context) error {
 }
 
 func (a *pluginV2Adapter) OnShutdown(_ context.Context) error {
-	return a.plugin.OnDeactivate()
+	// SIGTERM/SIGINT is a process restart or rolling update, never a plugin deactivation.
+	return nil
 }
 
 func (a *pluginV2Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.plugin.ServeHTTP(&plugin.Context{}, w, r)
 }
 
-func (a *pluginV2Adapter) GenerateSupportData(_ context.Context) (*sdk.SupportDataResponse, error) {
+func (a *pluginV2Adapter) GenerateSupportData(_ context.Context) (*pluginv2.SupportDataResponse, error) {
 	files, err := a.plugin.GenerateSupportData(&plugin.Context{})
 	if err != nil {
 		return nil, err
 	}
 	if len(files) == 0 {
-		return &sdk.SupportDataResponse{}, nil
+		return &pluginv2.SupportDataResponse{}, nil
 	}
-	return &sdk.SupportDataResponse{
+	return &pluginv2.SupportDataResponse{
 		Filename: files[0].Filename,
 		Content:  files[0].Body,
 	}, nil
 }
+
+// compatPluginAPI bridges the SDK's compat.API to Mattermost's v1 plugin.API interface
+// so the metrics plugin's business logic runs unmodified on Plugin v2.
+type compatPluginAPI struct {
+	plugin.API
+
+	compat       *compat.API
+	pluginID     string
+	logger       *slog.Logger
+	localFileDir string
+}
+
+func (g *compatPluginAPI) rpcCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), compat.DefaultTimeout)
+}
+
+func appErr(where string, err error) *model.AppError {
+	if err == nil {
+		return nil
+	}
+	return model.NewAppError(where, "pluginv2.gateway.error", nil, err.Error(), http.StatusInternalServerError)
+}
+
+func (g *compatPluginAPI) LoadPluginConfiguration(dest any) error {
+	ctx, cancel := g.rpcCtx()
+	defer cancel()
+
+	cfgMap, err := g.compat.Gateway().GetOwnPluginConfig(ctx, g.pluginID)
+	if err != nil || len(cfgMap) == 0 {
+		return err
+	}
+	raw, err := json.Marshal(cfgMap)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, dest)
+}
+
+func (g *compatPluginAPI) GetConfig() *model.Config {
+	cfg := &model.Config{}
+	cfg.SetDefaults()
+	cfg.FileSettings.DriverName = model.NewString(model.ImageDriverLocal)
+	cfg.FileSettings.Directory = model.NewString(g.localFileDir)
+	cfg.ClusterSettings.Enable = model.NewBool(false)
+	cfg.MetricsSettings.Enable = model.NewBool(true)
+
+	if sc, err := g.compat.GetConfig(); err == nil && sc != nil {
+		if sc.SiteURL != "" {
+			cfg.ServiceSettings.SiteURL = model.NewString(sc.SiteURL)
+		}
+		if sc.MaxFileSize > 0 {
+			cfg.FileSettings.MaxFileSize = model.NewInt64(sc.MaxFileSize)
+		}
+		cfg.FileSettings.EnableFileAttachments = model.NewBool(sc.EnableFileAttachments)
+	}
+	return cfg
+}
+
+func (g *compatPluginAPI) GetUnsanitizedConfig() *model.Config {
+	return g.GetConfig()
+}
+
+func (g *compatPluginAPI) SaveConfig(_ *model.Config) *model.AppError {
+	return appErr("compatPluginAPI.SaveConfig", errors.New("SaveConfig is not supported in Plugin v2"))
+}
+
+func (g *compatPluginAPI) GetLicense() *model.License {
+	ctx, cancel := g.rpcCtx()
+	defer cancel()
+
+	lic, err := g.compat.Gateway().GetLicense(ctx)
+	if err != nil || lic == nil || !lic.Licensed {
+		return nil
+	}
+	out := &model.License{
+		Id:           lic.ID,
+		SkuShortName: lic.SkuShortName,
+		Features:     &model.Features{},
+	}
+	if len(lic.FeaturesJSON) > 0 {
+		_ = json.Unmarshal(lic.FeaturesJSON, out.Features)
+	}
+	return out
+}
+
+func (g *compatPluginAPI) GetServerVersion() string {
+	ver, err := g.compat.GetServerVersion()
+	if err != nil {
+		return ""
+	}
+	return ver
+}
+
+func (g *compatPluginAPI) GetPluginStatus(pluginID string) (*model.PluginStatus, *model.AppError) {
+	st, err := g.compat.GetPluginStatus(pluginID)
+	if err != nil {
+		return nil, appErr("compatPluginAPI.GetPluginStatus", err)
+	}
+	return &model.PluginStatus{
+		PluginId:  st.PluginID,
+		Name:      st.Name,
+		Version:   st.Version,
+		State:     int(st.State),
+		ClusterId: st.ClusterID,
+	}, nil
+}
+
+func (g *compatPluginAPI) HasPermissionTo(userID string, permission *model.Permission) bool {
+	if permission == nil {
+		return false
+	}
+	allowed, err := g.compat.HasPermissionTo(userID, permission.Id)
+	return err == nil && allowed
+}
+
+func (g *compatPluginAPI) ListClusterNodes(ctx context.Context) ([]string, error) {
+	return g.compat.Gateway().ClusterListNodes(ctx)
+}
+
+func (g *compatPluginAPI) KVGet(key string) ([]byte, *model.AppError) {
+	val, err := g.compat.KVGet(key)
+	if err != nil {
+		return nil, appErr("compatPluginAPI.KVGet", err)
+	}
+	return val, nil
+}
+
+func (g *compatPluginAPI) KVSet(key string, value []byte) *model.AppError {
+	return appErr("compatPluginAPI.KVSet", g.compat.KVSet(key, value))
+}
+
+func (g *compatPluginAPI) KVDelete(key string) *model.AppError {
+	ctx, cancel := g.rpcCtx()
+	defer cancel()
+	return appErr("compatPluginAPI.KVDelete", g.compat.Gateway().KVDelete(ctx, key))
+}
+
+func (g *compatPluginAPI) KVList(page, count int) ([]string, *model.AppError) {
+	ctx, cancel := g.rpcCtx()
+	defer cancel()
+	keys, err := g.compat.Gateway().KVList(ctx, "", page, count)
+	if err != nil {
+		return nil, appErr("compatPluginAPI.KVList", err)
+	}
+	return keys, nil
+}
+
+func (g *compatPluginAPI) KVSetWithOptions(key string, value []byte, options model.PluginKVSetOptions) (bool, *model.AppError) {
+	ctx, cancel := g.rpcCtx()
+	defer cancel()
+
+	if options.Atomic {
+		ok, err := g.compat.Gateway().KVCompareAndSet(ctx, &pluginv2.KVCompareAndSetRequest{
+			Key:           key,
+			HasOldValue:   options.OldValue != nil,
+			OldValue:      options.OldValue,
+			DeleteOnMatch: value == nil,
+			NewValue:      value,
+			TTLSeconds:    options.ExpireInSeconds,
+		})
+		if err != nil {
+			return false, appErr("compatPluginAPI.KVSetWithOptions", err)
+		}
+		return ok, nil
+	}
+
+	if value == nil {
+		if err := g.compat.Gateway().KVDelete(ctx, key); err != nil {
+			return false, appErr("compatPluginAPI.KVSetWithOptions", err)
+		}
+		return true, nil
+	}
+	if err := g.compat.Gateway().KVSet(ctx, key, value, options.ExpireInSeconds); err != nil {
+		return false, appErr("compatPluginAPI.KVSetWithOptions", err)
+	}
+	return true, nil
+}
+
+func (g *compatPluginAPI) LogDebug(msg string, keyValuePairs ...any) { g.logger.Debug(msg, keyValuePairs...) }
+func (g *compatPluginAPI) LogInfo(msg string, keyValuePairs ...any)  { g.logger.Info(msg, keyValuePairs...) }
+func (g *compatPluginAPI) LogWarn(msg string, keyValuePairs ...any)  { g.logger.Warn(msg, keyValuePairs...) }
+func (g *compatPluginAPI) LogError(msg string, keyValuePairs ...any) { g.logger.Error(msg, keyValuePairs...) }
