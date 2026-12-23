@@ -30,8 +30,9 @@ func (p *Plugin) createDump(ctx context.Context, id string, min, max time.Time, 
 
 	// we generate everything under a new directory to avoid conflicts
 	// between simultaneous downloads
-	dumpDir := filepath.Join("dump", id, "data")
-	tempZipFile := filepath.Join(filepath.Dir(dumpDir), zipFileName)
+	zipFile := filepath.Join("dump", id, zipFileName)
+	tempZipFile := p.localPath(zipFile)
+	dumpDir := filepath.Join(filepath.Dir(tempZipFile), "data")
 
 	var actualMin, actualMax time.Time
 
@@ -112,7 +113,7 @@ func (p *Plugin) createDump(ctx context.Context, id string, min, max time.Time, 
 		return nil, err
 	}
 
-	zipFileNameRemote := filepath.Join(pluginDataDir, PluginName, tempZipFile)
+	zipFileNameRemote := filepath.Join(pluginDataDir, PluginName, zipFile)
 	err = copyFile(tempZipFile, zipFileNameRemote, p.fileBackend.WriteFile)
 	if err != nil {
 		return nil, err

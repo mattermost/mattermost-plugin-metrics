@@ -291,7 +291,7 @@ func (p *Plugin) generateTargetGroup(appCfg *model.Config, nodes []*model.Cluste
 			})
 		}
 	} else {
-		targets = make([]promModel.LabelSet, len(nodes)*2)
+		targets = make([]promModel.LabelSet, 0, len(nodes)*2)
 		for _, node := range nodes {
 			targets = append(targets, promModel.LabelSet{
 				promModel.AddressLabel: promModel.LabelValue(net.JoinHostPort(node.Hostname, port)),

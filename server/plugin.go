@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -63,6 +64,19 @@ type Plugin struct {
 	handler *handler
 
 	scheduler *cluster.JobOnceScheduler
+
+	// coreNodes lists the Core nodes to scrape on Plugin v2. It is nil on v1.
+	coreNodes func() ([]*mmModel.ClusterDiscovery, error)
+
+	// dataDir is the base of relative local paths. Empty means the working directory.
+	dataDir string
+}
+
+func (p *Plugin) localPath(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(p.dataDir, path)
 }
 
 func (p *Plugin) OnActivate() error {
@@ -139,7 +153,7 @@ func (p *Plugin) OnActivate() error {
 	// initiate local tsdb
 	p.tsdbLock.Lock()
 	defer p.tsdbLock.Unlock()
-	p.db, err = tsdb.Open(*p.configuration.DBPath, p.logger, nil, &tsdb.Options{
+	p.db, err = tsdb.Open(p.localPath(*p.configuration.DBPath), p.logger, nil, &tsdb.Options{
 		RetentionDuration:              int64(localRetentionDays / time.Millisecond),
 		AllowOverlappingCompaction:     *p.configuration.AllowOverlappingCompaction,
 		EnableMemorySnapshotOnShutdown: *p.configuration.EnableMemorySnapshotOnShutdown,
@@ -215,6 +229,13 @@ func (p *Plugin) OnActivate() error {
 					}
 
 					if !topologyChanged(currentList, list) {
+						continue
+					}
+					currentList = list
+				} else if p.coreNodes != nil {
+					list, err := p.coreNodes()
+					if err != nil {
+						p.API.LogError("Could not list the Core nodes", "error", err.Error())
 						continue
 					}
 					currentList = list

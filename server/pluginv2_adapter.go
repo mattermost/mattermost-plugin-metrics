@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	root "github.com/mattermost/mattermost-plugin-metrics"
 
@@ -64,6 +67,11 @@ func (a *pluginV2Adapter) ensureAPI() *compatPluginAPI {
 			pluginID:     pluginID,
 			logger:       logger,
 			localFileDir: localDir,
+		}
+		if host := remoteCoreHost(); host != "" {
+			a.plugin.coreNodes = resolveCoreNodes(host)
+			// The root filesystem of a plugin pod is read-only.
+			a.plugin.dataDir = localDir
 		}
 		a.plugin.SetAPI(a.api)
 	}
@@ -151,6 +159,9 @@ func (g *compatPluginAPI) GetConfig() *model.Config {
 	cfg.FileSettings.Directory = model.NewString(g.localFileDir)
 	cfg.ClusterSettings.Enable = model.NewBool(false)
 	cfg.MetricsSettings.Enable = model.NewBool(true)
+	if host := remoteCoreHost(); host != "" {
+		cfg.MetricsSettings.ListenAddress = model.NewString(net.JoinHostPort(host, coreMetricsPort))
+	}
 
 	if sc, err := g.compat.GetConfig(); err == nil && sc != nil {
 		if sc.SiteURL != "" {
@@ -162,6 +173,60 @@ func (g *compatPluginAPI) GetConfig() *model.Config {
 		cfg.FileSettings.EnableFileAttachments = model.NewBool(sc.EnableFileAttachments)
 	}
 	return cfg
+}
+
+// coreMetricsPort is the metrics port that the Operator sets on every Core pod.
+const coreMetricsPort = "8067"
+
+// remoteCoreHost returns the DNS name of the Core pods, or "" when the plugin runs on the Core
+// host. The Operator's gateway Service is headless, so the name resolves to every Core pod.
+func remoteCoreHost() string {
+	if os.Getenv("MM_PLUGIN_MODE") != pluginv2.ModeMTLS {
+		return ""
+	}
+	u, err := url.Parse(os.Getenv("MM_CORE_GATEWAY_URL"))
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+// resolveCoreNodes returns a function that lists the addresses behind host. Core's
+// ClusterListNodes returns opaque IDs, which cannot be scraped.
+func resolveCoreNodes(host string) func() ([]*model.ClusterDiscovery, error) {
+	return func() ([]*model.ClusterDiscovery, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		addrs, err := net.DefaultResolver.LookupHost(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		nodes := make([]*model.ClusterDiscovery, 0, len(addrs))
+		for _, addr := range addrs {
+			nodes = append(nodes, &model.ClusterDiscovery{Id: addr, Hostname: addr})
+		}
+		return nodes, nil
+	}
+}
+
+func (g *compatPluginAPI) GetBundlePath() (string, error) {
+	// The Operator sets MM_PLUGIN_BUNDLE_DIR for a native plugin with a mounted bundle.
+	for _, name := range []string{"MM_PLUGIN_BUNDLE_DIR", "PLUGIN_BUNDLE_DIR"} {
+		if dir := os.Getenv(name); dir != "" {
+			return dir, nil
+		}
+	}
+	return os.Getwd()
+}
+
+func (g *compatPluginAPI) GetTelemetryId() string {
+	ctx, cancel := g.rpcCtx()
+	defer cancel()
+	id, err := g.compat.Gateway().GetDiagnosticId(ctx)
+	if err != nil {
+		g.logger.Warn("GetDiagnosticId failed", "error", err)
+	}
+	return id
 }
 
 func (g *compatPluginAPI) GetUnsanitizedConfig() *model.Config {
@@ -183,6 +248,7 @@ func (g *compatPluginAPI) GetLicense() *model.License {
 	out := &model.License{
 		Id:           lic.ID,
 		SkuShortName: lic.SkuShortName,
+		Customer:     &model.Customer{}, // GeneratePacketMetadata reads it without a nil check.
 		Features:     &model.Features{},
 	}
 	if len(lic.FeaturesJSON) > 0 {
@@ -284,7 +350,15 @@ func (g *compatPluginAPI) KVSetWithOptions(key string, value []byte, options mod
 	return true, nil
 }
 
-func (g *compatPluginAPI) LogDebug(msg string, keyValuePairs ...any) { g.logger.Debug(msg, keyValuePairs...) }
-func (g *compatPluginAPI) LogInfo(msg string, keyValuePairs ...any)  { g.logger.Info(msg, keyValuePairs...) }
-func (g *compatPluginAPI) LogWarn(msg string, keyValuePairs ...any)  { g.logger.Warn(msg, keyValuePairs...) }
-func (g *compatPluginAPI) LogError(msg string, keyValuePairs ...any) { g.logger.Error(msg, keyValuePairs...) }
+func (g *compatPluginAPI) LogDebug(msg string, keyValuePairs ...any) {
+	g.logger.Debug(msg, keyValuePairs...)
+}
+func (g *compatPluginAPI) LogInfo(msg string, keyValuePairs ...any) {
+	g.logger.Info(msg, keyValuePairs...)
+}
+func (g *compatPluginAPI) LogWarn(msg string, keyValuePairs ...any) {
+	g.logger.Warn(msg, keyValuePairs...)
+}
+func (g *compatPluginAPI) LogError(msg string, keyValuePairs ...any) {
+	g.logger.Error(msg, keyValuePairs...)
+}

@@ -10,10 +10,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	promModel "github.com/prometheus/common/model"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
@@ -42,6 +44,10 @@ func (m *mockMetricsGateway) GetPluginStatus(_ context.Context, req *pb.GetPlugi
 	}, nil
 }
 
+func (m *mockMetricsGateway) GetDiagnosticId(context.Context, *pb.EmptyRequest) (*pb.DiagnosticIdResponse, error) {
+	return &pb.DiagnosticIdResponse{DiagnosticId: "diagnosticidaaaaaaaaaaaaaa"}, nil
+}
+
 func startMockMetricsGateway(t *testing.T, dbPath string) string {
 	t.Helper()
 	fg, err := sdktest.NewFakeGateway()
@@ -52,7 +58,7 @@ func startMockMetricsGateway(t *testing.T, dbPath string) string {
 	fg.SetPluginConfig(map[string]any{"dbpath": dbPath})
 	fg.SiteConfig = &pb.SiteConfigResponse{SiteUrl: "https://mm.example.com"}
 	fg.ServerVersion = "12.0.0"
-	fg.License = &pb.LicenseResponse{Id: "lic-1", SkuShortName: "enterprise", FeaturesJson: features, Licensed: true}
+	fg.License = &pb.LicenseResponse{Id: "licenseidaaaaaaaaaaaaaaaaa", SkuShortName: "enterprise", FeaturesJson: features, Licensed: true}
 	fg.ClusterNodes = []string{"app-node-1", "app-node-2"}
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -161,4 +167,123 @@ func TestPluginV2_Startup_ClusterListNodes_HTTP_And_SupportData(t *testing.T) {
 	}
 
 	require.NoError(t, adapter.OnDeactivate(context.Background()))
+}
+
+// startPluginV2 activates a plugin. The job scheduler is one per process, so only the first
+// activated plugin can use it; keep tests that need it above.
+func startPluginV2(t *testing.T, dbPath string) *pluginV2Adapter {
+	t.Helper()
+	gwAddr := startMockMetricsGateway(t, dbPath)
+	adapter := newPluginV2Adapter()
+	ctx, cancel := context.WithCancel(context.Background())
+	readyCh := make(chan struct{})
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- pluginv2.Run(ctx, adapter, pluginv2.WithRunConfig(pluginv2.RunConfig{
+			PluginID:     root.Manifest.Id,
+			Mode:         pluginv2.ModeLocal,
+			SocketPath:   pluginv2.SocketPathForPlugin(t.TempDir(), "metrics"),
+			ProbeAddr:    "disabled",
+			GatewayURL:   "http://" + gwAddr,
+			DrainTimeout: 3 * time.Second,
+			Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+			OnReady:      func(*pluginv2.Runtime) { close(readyCh) },
+		}))
+	}()
+	select {
+	case <-readyCh:
+	case err := <-errCh:
+		cancel()
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		cancel()
+		require.Fail(t, "timed out waiting for the plugin")
+	}
+	t.Cleanup(func() {
+		cancel()
+		require.NoError(t, <-errCh)
+		require.NoError(t, adapter.OnDeactivate(context.Background()))
+	})
+	return adapter
+}
+
+func TestPluginV2_CreateDump(t *testing.T) {
+	bundleDir, err := filepath.Abs("..")
+	require.NoError(t, err)
+
+	for name, tc := range map[string]struct {
+		pod bool
+	}{
+		"on the Core host": {pod: false},
+		"in a pod":         {pod: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cwd, dataDir := t.TempDir(), t.TempDir()
+			t.Chdir(cwd)
+			t.Setenv("MM_PLUGIN_LOCAL_FILESTORE_DIR", dataDir)
+			t.Setenv("MM_PLUGIN_BUNDLE_DIR", bundleDir)
+			if tc.pod {
+				t.Setenv("MM_PLUGIN_MODE", pluginv2.ModeMTLS)
+				t.Setenv("MM_CORE_GATEWAY_URL", "https://localhost:8443")
+			}
+
+			adapter := startPluginV2(t, filepath.Join(PluginName, tsdbDirName))
+
+			remoteDir := filepath.Join(pluginDataDir, PluginName, tsdbDirName)
+			require.NoError(t, os.MkdirAll(filepath.Join(dataDir, remoteDir, "block"), 0o700))
+			dump, err := adapter.plugin.createDump(context.Background(), "dump-1", time.Now().Add(-time.Hour), time.Now(), remoteDir)
+			require.NoError(t, err)
+			require.Equal(t, filepath.Join(pluginDataDir, PluginName, "dump", "dump-1", zipFileName), dump.Path)
+			require.FileExists(t, filepath.Join(dataDir, dump.Path))
+
+			localBase := cwd
+			if tc.pod {
+				localBase = dataDir
+				entries, err := os.ReadDir(cwd)
+				require.NoError(t, err)
+				require.Empty(t, entries, "a pod must not write to its read-only working directory")
+			}
+			require.DirExists(t, filepath.Join(localBase, PluginName, tsdbDirName))
+		})
+	}
+}
+
+func TestPluginV2_ScrapeTargets(t *testing.T) {
+	targets := func(t *testing.T, p *Plugin, nodes []*model.ClusterDiscovery) []string {
+		t.Helper()
+		groups, err := p.generateTargetGroup(p.API.GetConfig(), nodes)
+		require.NoError(t, err)
+		var out []string
+		for _, target := range groups["prometheus"][0].Targets {
+			if target[promModel.JobLabel] == "" {
+				out = append(out, string(target[promModel.AddressLabel]))
+			}
+		}
+		return out
+	}
+
+	t.Run("in a pod it scrapes every Core pod", func(t *testing.T) {
+		t.Setenv("MM_PLUGIN_MODE", pluginv2.ModeMTLS)
+		t.Setenv("MM_CORE_GATEWAY_URL", "https://127.0.0.1:8443")
+		t.Setenv("MM_PLUGIN_LOCAL_FILESTORE_DIR", t.TempDir())
+		p := startPluginV2(t, "tsdb").plugin
+
+		require.Equal(t, []string{"127.0.0.1:8067"}, targets(t, p, nil))
+
+		require.NotNil(t, p.coreNodes)
+		nodes, err := p.coreNodes()
+		require.NoError(t, err)
+		require.Len(t, nodes, 1)
+		require.Equal(t, "127.0.0.1", nodes[0].Hostname)
+
+		require.Equal(t, []string{"10.0.0.1:8067", "10.0.0.2:8067"},
+			targets(t, p, []*model.ClusterDiscovery{{Hostname: "10.0.0.1"}, {Hostname: "10.0.0.2"}}))
+	})
+
+	t.Run("on the Core host it scrapes its own node", func(t *testing.T) {
+		t.Setenv("MM_PLUGIN_LOCAL_FILESTORE_DIR", t.TempDir())
+		p := startPluginV2(t, filepath.Join(t.TempDir(), "tsdb")).plugin
+		require.Nil(t, p.coreNodes)
+		require.Equal(t, []string{"localhost:8067"}, targets(t, p, nil))
+	})
 }
