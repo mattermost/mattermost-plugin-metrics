@@ -12,10 +12,9 @@ import (
 
 	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/plugin"
+	"github.com/mattermost/mattermost/server/public/plugin/plugintest"
 
 	promModel "github.com/prometheus/common/model"
-
-	pluginMocks "github.com/mattermost/mattermost-plugin-metrics/server/mocks/github.com/mattermost/mattermost/server/public/plugin"
 )
 
 func TestResolveURL(t *testing.T) {
@@ -33,7 +32,7 @@ func TestResolveURL(t *testing.T) {
 }
 
 func TestGenerateCallsTargets(t *testing.T) {
-	mockAPI := &pluginMocks.MockAPI{}
+	mockAPI := &plugintest.API{}
 	defer mockAPI.AssertExpectations(t)
 
 	p := Plugin{

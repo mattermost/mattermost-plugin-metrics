@@ -323,12 +323,6 @@ ifneq ($(HAS_SERVER),)
 	$(GO) tool cover -html=server/coverage.txt
 endif
 
-## Create plugin server mock files
-.PHONY: server-mocks
-server-mocks:
-	$(GO) install github.com/vektra/mockery/v2/...@v2.40.3
-	$(GOBIN)/mockery
-
 ## Extract strings for translation from the source code.
 .PHONY: i18n-extract
 i18n-extract:
