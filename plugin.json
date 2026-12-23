@@ -15,13 +15,9 @@
             "cluster:read",
             "config:own",
             "config:site",
-            "files:write_prefix",
             "kv:own",
             "permissions:read",
             "plugins:read"
-        ],
-        "allowed_filestore_prefixes": [
-            "plugins/com.mattermost.mattermost-plugin-metrics/"
         ]
     },
     "hooks": [
