@@ -18,7 +18,11 @@
             "kv:own",
             "permissions:read",
             "plugins:read"
-        ]
+        ],
+        "core_metrics": true,
+        "justifications": {
+            "core_metrics": "Collects performance metrics from every Mattermost server to show them and add them to support packets."
+        }
     },
     "hooks": [
         "OnConfigurationChange",
