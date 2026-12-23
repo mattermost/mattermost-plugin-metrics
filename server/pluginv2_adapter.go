@@ -155,22 +155,22 @@ func (g *compatPluginAPI) LoadPluginConfiguration(dest any) error {
 func (g *compatPluginAPI) GetConfig() *model.Config {
 	cfg := &model.Config{}
 	cfg.SetDefaults()
-	cfg.FileSettings.DriverName = model.NewString(model.ImageDriverLocal)
-	cfg.FileSettings.Directory = model.NewString(g.localFileDir)
-	cfg.ClusterSettings.Enable = model.NewBool(false)
-	cfg.MetricsSettings.Enable = model.NewBool(true)
+	cfg.FileSettings.DriverName = new(model.ImageDriverLocal)
+	cfg.FileSettings.Directory = new(g.localFileDir)
+	cfg.ClusterSettings.Enable = new(false)
+	cfg.MetricsSettings.Enable = new(true)
 	if host := remoteCoreHost(); host != "" {
-		cfg.MetricsSettings.ListenAddress = model.NewString(net.JoinHostPort(host, coreMetricsPort))
+		cfg.MetricsSettings.ListenAddress = new(net.JoinHostPort(host, coreMetricsPort))
 	}
 
 	if sc, err := g.compat.GetConfig(); err == nil && sc != nil {
 		if sc.SiteURL != "" {
-			cfg.ServiceSettings.SiteURL = model.NewString(sc.SiteURL)
+			cfg.ServiceSettings.SiteURL = new(sc.SiteURL)
 		}
 		if sc.MaxFileSize > 0 {
-			cfg.FileSettings.MaxFileSize = model.NewInt64(sc.MaxFileSize)
+			cfg.FileSettings.MaxFileSize = new(sc.MaxFileSize)
 		}
-		cfg.FileSettings.EnableFileAttachments = model.NewBool(sc.EnableFileAttachments)
+		cfg.FileSettings.EnableFileAttachments = new(sc.EnableFileAttachments)
 	}
 	return cfg
 }

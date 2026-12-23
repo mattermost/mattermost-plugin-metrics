@@ -63,52 +63,52 @@ type configuration struct {
 
 func (c *configuration) SetDefaults() {
 	if c.DBPath == nil {
-		c.DBPath = model.NewString(filepath.Join(PluginName, tsdbDirName))
+		c.DBPath = new(filepath.Join(PluginName, tsdbDirName))
 	}
 	if c.AllowOverlappingCompaction == nil {
-		c.AllowOverlappingCompaction = model.NewBool(true)
+		c.AllowOverlappingCompaction = new(true)
 	}
 	if c.EnableMemorySnapshotOnShutdown == nil {
-		c.EnableMemorySnapshotOnShutdown = model.NewBool(true)
+		c.EnableMemorySnapshotOnShutdown = new(true)
 	}
 	if c.BodySizeLimitBytes == nil {
-		c.BodySizeLimitBytes = model.NewInt64(int64(units.GiB))
+		c.BodySizeLimitBytes = new(int64(units.GiB))
 	}
 	if c.SampleLimit == nil {
-		c.SampleLimit = model.NewInt(0)
+		c.SampleLimit = new(0)
 	}
 	if c.BucketLimit == nil {
-		c.BucketLimit = model.NewInt(0)
+		c.BucketLimit = new(0)
 	}
 	if c.HonorTimestamps == nil {
-		c.HonorTimestamps = model.NewBool(true)
+		c.HonorTimestamps = new(true)
 	}
 	if c.EnableMetadataStorage == nil {
-		c.EnableMetadataStorage = model.NewBool(true)
+		c.EnableMetadataStorage = new(true)
 	}
 	if c.ScrapeIntervalSeconds == nil {
-		c.ScrapeIntervalSeconds = model.NewInt(60)
+		c.ScrapeIntervalSeconds = new(60)
 	}
 	if c.ScrapeTimeoutSeconds == nil {
-		c.ScrapeTimeoutSeconds = model.NewInt(10)
+		c.ScrapeTimeoutSeconds = new(10)
 	}
 	if c.RetentionDurationDays == nil {
-		c.RetentionDurationDays = model.NewInt(15)
+		c.RetentionDurationDays = new(15)
 	}
 	if c.FileStoreSyncPeriodMinutes == nil {
-		c.FileStoreSyncPeriodMinutes = model.NewInt(60)
+		c.FileStoreSyncPeriodMinutes = new(60)
 	}
 	if c.FileStoreCleanupPeriodMinutes == nil {
-		c.FileStoreCleanupPeriodMinutes = model.NewInt(120)
+		c.FileStoreCleanupPeriodMinutes = new(120)
 	}
 	if c.SupportPacketMetricsDays == nil {
-		c.SupportPacketMetricsDays = model.NewInt(1)
+		c.SupportPacketMetricsDays = new(1)
 	}
 	if c.EnableNodeExporterTargets == nil {
-		c.EnableNodeExporterTargets = model.NewBool(true)
+		c.EnableNodeExporterTargets = new(true)
 	}
 	if c.NodeExporterPort == nil {
-		c.NodeExporterPort = model.NewInt(9100)
+		c.NodeExporterPort = new(9100)
 	}
 }
 
