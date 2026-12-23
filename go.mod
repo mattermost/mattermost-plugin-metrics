@@ -7,8 +7,8 @@ require (
 	github.com/go-kit/log v0.2.1
 	github.com/gorilla/mux v1.8.1
 	github.com/jmoiron/sqlx v1.3.5
-	github.com/mattermost/mattermost/server/public v0.6.2-0.20261223174736-c1b26d41972f
-	github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261223174736-c1b26d41972f
+	github.com/mattermost/mattermost/server/public v0.6.2-0.20261223220700-8d5ef3b6ed67
+	github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261223220700-8d5ef3b6ed67
 	github.com/mattermost/mattermost/server/v8 v8.0.0-20240326175929-75cf1f9d931a
 	github.com/mattermost/squirrel v0.4.0
 	github.com/oklog/ulid v1.3.1

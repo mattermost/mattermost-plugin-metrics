@@ -366,10 +366,10 @@ github.com/mattermost/ldap v0.0.0-20261127163108-9606c04d9e53 h1:cW2OXYTx4NlA3Fm
 github.com/mattermost/ldap v0.0.0-20261127163108-9606c04d9e53/go.mod h1:b3W3F1FcfECLoM7w9X/TwKwiilKOoOuOo8JU8jSzHB4=
 github.com/mattermost/logr/v2 v2.0.26 h1:2ic2yFJT5GcHuA4pkh99InTirwcSZWbzyiCHl5w/3TQ=
 github.com/mattermost/logr/v2 v2.0.26/go.mod h1:Qb9f3ZWUa1cwKPYnAunXk5FBDBNCb6vogQDnsEjOyuM=
-github.com/mattermost/mattermost/server/public v0.6.2-0.20261223174736-c1b26d41972f h1:mlP6r6UOrwOhZzigU+QDezVRv8DEhM7MpFB1+bypEdA=
-github.com/mattermost/mattermost/server/public v0.6.2-0.20261223174736-c1b26d41972f/go.mod h1:XMJJi/UoVDrMx8pYkVMQipeTOxboJhkzhEpZJeHrti0=
-github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261223174736-c1b26d41972f h1:09bD752opDs577OIFC4JXgM8cjNWPqCZ84E70bi0+LA=
-github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261223174736-c1b26d41972f/go.mod h1:7ffTj4IUEeA6DPRQ4jLv+hXWgu45uDpQWY+DG6lW2gI=
+github.com/mattermost/mattermost/server/public v0.6.2-0.20261223220700-8d5ef3b6ed67 h1:Nt5zVGLLF/f416zbh6h6DZA2TGrNYyv5mtPBx+4aU2c=
+github.com/mattermost/mattermost/server/public v0.6.2-0.20261223220700-8d5ef3b6ed67/go.mod h1:XMJJi/UoVDrMx8pYkVMQipeTOxboJhkzhEpZJeHrti0=
+github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261223220700-8d5ef3b6ed67 h1:fQcg0ySSLrI3/gTnG2r6FcMMzNCz78EkCQNFnObBPiE=
+github.com/mattermost/mattermost/server/public/pluginv2 v0.0.0-20261223220700-8d5ef3b6ed67/go.mod h1:7ffTj4IUEeA6DPRQ4jLv+hXWgu45uDpQWY+DG6lW2gI=
 github.com/mattermost/mattermost/server/v8 v8.0.0-20240326175929-75cf1f9d931a h1:yPsYDtyoI98gzIPyAt7AxgtYqFq9qhp6oA1ss3O2hp8=
 github.com/mattermost/mattermost/server/v8 v8.0.0-20240326175929-75cf1f9d931a/go.mod h1:qQjPPGKiugHw6Tunlmq3cVDkKFFbgtMxIvyNJoN+p3Y=
 github.com/mattermost/squirrel v0.4.0 h1:azf9LZ+8JUTAvwt/njB1utkPqWQ6e7Rje2ya5N0P2i4=
