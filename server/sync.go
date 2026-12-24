@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +36,7 @@ func (p *Plugin) syncFileStore() {
 		tickFileStoreCleanUp.Stop()
 
 		// do the final sync with remote store
-		err := p.syncWithRemote(localStorageDir, remoteStorageDir, *p.configuration.RetentionDurationDays)
+		err := p.syncWithRemote(context.Background(), localStorageDir, remoteStorageDir, *p.configuration.RetentionDurationDays)
 		if err != nil {
 			p.API.LogError("could not sync with remote store", "err", err)
 		}
@@ -46,7 +47,7 @@ loop:
 		select {
 		case <-tickFileStoreSync.C:
 			p.API.LogDebug("Syncing blocks with the filestore")
-			err := p.syncWithRemote(localStorageDir, remoteStorageDir, *p.configuration.RetentionDurationDays)
+			err := p.syncWithRemote(context.Background(), localStorageDir, remoteStorageDir, *p.configuration.RetentionDurationDays)
 			if err != nil {
 				p.API.LogError("could not sync with remote store", "err", err)
 				break loop
@@ -84,7 +85,35 @@ func readBlockMeta(path string, reader ReaderFunc) (*tsdb.BlockMeta, error) {
 	return &m, nil
 }
 
-func (p *Plugin) syncWithRemote(localStorageDir, remoteStorageDir string, retentionDays int) error {
+// uploadFinishedBlocks copies the finished local blocks to the filestore and returns when ctx ends,
+// even if a filestore call is stuck. The next sync completes a block that was cut off.
+func (p *Plugin) uploadFinishedBlocks(ctx context.Context) error {
+	done := make(chan error, 1)
+	go func() {
+		p.tsdbLock.RLock()
+		defer p.tsdbLock.RUnlock()
+
+		if p.db == nil {
+			done <- nil
+			return
+		}
+		// This waits for a running compaction, which could delete a block while it is copied.
+		p.db.DisableCompactions()
+		done <- p.syncWithRemote(ctx, p.db.Dir(), filepath.Join(pluginDataDir, PluginName, tsdbDirName), *p.configuration.RetentionDurationDays)
+	}()
+
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (p *Plugin) syncWithRemote(ctx context.Context, localStorageDir, remoteStorageDir string, retentionDays int) error {
+	p.syncLock.Lock()
+	defer p.syncLock.Unlock()
+
 	entries, err := os.ReadDir(localStorageDir)
 	if err != nil {
 		return fmt.Errorf("could not list directories in local storage: %w", err)
@@ -137,17 +166,25 @@ func (p *Plugin) syncWithRemote(localStorageDir, remoteStorageDir string, retent
 	// since the tsdb blocks are immutable, we don't need to worry whether
 	// if the block is changed over time
 	blocksToSync = slices.DeleteFunc(blocksToSync, func(s string) bool {
-		_, ok := blocksInSFileStore[s]
-		return ok
+		if !blocksInSFileStore[s] {
+			return false
+		}
+		// meta.json is copied last, so a block without it was cut off.
+		_, err := readBlockMeta(filepath.Join(remoteStorageDir, s, metaFileName), p.fileBackend.ReadFile)
+		return err == nil
 	})
 
 	for _, block := range blocksToSync {
-		err2 := copyDirectory(
+		err2 := copyBlock(
+			ctx,
 			filepath.Join(localStorageDir, block),
 			filepath.Join(remoteStorageDir, block),
 			p.fileBackend.WriteFile,
 		)
 		if err2 != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			p.API.LogError("could not write block to filestore", "err", err2)
 		}
 	}
@@ -172,6 +209,13 @@ func (p *Plugin) cleanupRemote(remoteStorageDir string, retentionDays int) error
 			// we intentionally log with debug level here, file store returns wrapped errors
 			// and to not pollute the logs, we simply reducing the log level here
 			p.API.LogDebug("unable to read meta file", "err", err)
+
+			// A block that was cut off has no meta file, so use its creation time.
+			if id, parseErr := ulid.Parse(filepath.Base(b)); parseErr == nil && ulid.Time(id.Time()).Before(ret) {
+				if err = p.fileBackend.RemoveDirectory(b); err != nil {
+					p.API.LogWarn("unable to remove block from filestore", "err", err)
+				}
+			}
 			continue
 		}
 

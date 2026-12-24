@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -169,9 +170,16 @@ func TestPluginV2_Startup_ClusterListNodes_HTTP_And_SupportData(t *testing.T) {
 	require.NoError(t, adapter.OnDeactivate(context.Background()))
 }
 
-// startPluginV2 activates a plugin. The job scheduler is one per process, so only the first
-// activated plugin can use it; keep tests that need it above.
+// startPluginV2 activates a plugin and stops it when the test ends.
 func startPluginV2(t *testing.T, dbPath string) *pluginV2Adapter {
+	t.Helper()
+	adapter, _ := runPluginV2(t, dbPath)
+	return adapter
+}
+
+// runPluginV2 activates a plugin and returns a function that stops it like SIGTERM. The job scheduler is one per process, so only the first
+// activated plugin can use it; keep tests that need it above.
+func runPluginV2(t *testing.T, dbPath string) (*pluginV2Adapter, func() error) {
 	t.Helper()
 	gwAddr := startMockMetricsGateway(t, dbPath)
 	adapter := newPluginV2Adapter()
@@ -199,12 +207,15 @@ func startPluginV2(t *testing.T, dbPath string) *pluginV2Adapter {
 		cancel()
 		require.Fail(t, "timed out waiting for the plugin")
 	}
-	t.Cleanup(func() {
+	stop := sync.OnceValue(func() error {
 		cancel()
-		require.NoError(t, <-errCh)
+		return <-errCh
+	})
+	t.Cleanup(func() {
+		require.NoError(t, stop())
 		require.NoError(t, adapter.OnDeactivate(context.Background()))
 	})
-	return adapter
+	return adapter, stop
 }
 
 func TestPluginV2_CreateDump(t *testing.T) {

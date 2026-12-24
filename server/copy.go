@@ -6,6 +6,7 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -53,6 +54,27 @@ func copyDirectory(src, dest string, wr WriterFunc) error {
 		}
 	}
 	return nil
+}
+
+// copyBlock copies a tsdb block with its meta file last, so that a block with a meta file is complete.
+func copyBlock(ctx context.Context, src, dest string, wr WriterFunc) error {
+	metaDest := filepath.Join(dest, metaFileName)
+	err := copyDirectory(src, dest, func(r io.Reader, path string) (int64, error) {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		if path == metaDest {
+			return 0, nil
+		}
+		return wr(r, path)
+	})
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return copyFile(filepath.Join(src, metaFileName), metaDest, wr)
 }
 
 func copyFile(srcFile, dstFile string, wr WriterFunc) error {

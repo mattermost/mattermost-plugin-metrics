@@ -92,9 +92,9 @@ func (a *pluginV2Adapter) OnDeactivate(_ context.Context) error {
 	return a.plugin.OnDeactivate()
 }
 
-func (a *pluginV2Adapter) OnShutdown(_ context.Context) error {
+func (a *pluginV2Adapter) OnShutdown(ctx context.Context) error {
 	// SIGTERM/SIGINT is a process restart or rolling update, never a plugin deactivation.
-	return nil
+	return a.plugin.uploadFinishedBlocks(ctx)
 }
 
 func (a *pluginV2Adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {

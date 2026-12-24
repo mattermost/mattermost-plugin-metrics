@@ -56,6 +56,9 @@ type Plugin struct {
 	// filestore is being used long storage of the immutable blocks
 	fileBackend filestore.FileBackend
 
+	// syncLock keeps the periodic sync and the upload on shutdown apart.
+	syncLock sync.Mutex
+
 	closeChan chan bool
 	waitGroup sync.WaitGroup
 
